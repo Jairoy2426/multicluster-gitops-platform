@@ -1,0 +1,46 @@
+name: GitOps Manifest Validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate-manifests:
+    name: Lint & Validate Kustomize Overlays
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python for yamllint
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install yamllint
+        run: pip install yamllint
+
+      - name: Run yamllint on all YAML files
+        run: yamllint -d "{extends: relaxed, rules: {line-length: {max: 140}}}" .
+
+      - name: Install kubeconform
+        run: |
+          curl -sL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
+          sudo mv kubeconform /usr/local/bin/
+
+      - name: Build & Validate Staging Overlay
+        run: |
+          kubectl kustomize apps/nginx-demo/overlays/staging | kubeconform -strict -summary
+
+      - name: Build & Validate Prod Overlay
+        run: |
+          kubectl kustomize apps/nginx-demo/overlays/prod | kubeconform -strict -summary
+
+      - name: Validate ArgoCD ApplicationSet Schema
+        run: |
+          kubeconform -strict -summary \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            argocd/applicationset.yaml

@@ -9,8 +9,12 @@ spec:
   generators:
     - clusters:
         selector:
-          matchLabels:
-            env: production
+          matchExpressions:
+            - key: env
+              operator: In
+              values:
+                - staging
+                - prod
   template:
     metadata:
       name: '{{.name}}-web-frontend'
@@ -19,10 +23,10 @@ spec:
       source:
         repoURL: https://github.com/Jairoy2426/multicluster-gitops-demo.git
         targetRevision: main
-        path: apps/nginx-demo
+        path: 'apps/nginx-demo/overlays/{{index .metadata.labels "env"}}'
       destination:
         server: '{{.server}}'
-        namespace: demo-app
+        namespace: 'demo-{{index .metadata.labels "env"}}'
       syncPolicy:
         automated:
           prune: true
