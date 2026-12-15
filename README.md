@@ -1,6 +1,7 @@
 # Multi-Cluster GitOps Delivery Platform (ArgoCD + Kustomize + Kubernetes)
 
 [![GitOps Manifest Validation](https://github.com/Jairoy2426/multicluster-gitops-platform/actions/workflows/validate.yaml/badge.svg)](https://github.com/Jairoy2426/multicluster-gitops-platform/actions/workflows/validate.yaml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-v1.37-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white)
 ![ArgoCD](https://img.shields.io/badge/ArgoCD-GitOps-EF7B4D?style=for-the-badge&logo=argo&logoColor=white)
 ![Kustomize](https://img.shields.io/badge/Kustomize-Multi--Env_Overlays-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white)
@@ -175,3 +176,9 @@ web-frontend-84d69f5f4c-bfjfl   1/1     Running   0          1s
    ```powershell
    .\scripts\cleanup.ps1
    ```
+
+---
+
+## 7. License
+
+This project is licensed under the [MIT License](LICENSE).

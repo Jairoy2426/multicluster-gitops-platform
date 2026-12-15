@@ -40,7 +40,7 @@ metadata:
   namespace: argocd
   labels:
     argocd.argoproj.io/secret-type: cluster
-    env: production
+    env: prod
 stringData:
   name: prod-cluster
   server: https://$($prodIP):6443
