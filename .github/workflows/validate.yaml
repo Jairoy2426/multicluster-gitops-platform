@@ -33,11 +33,11 @@ jobs:
 
       - name: Build & Validate Staging Overlay
         run: |
-          kubectl kustomize apps/nginx-demo/overlays/staging | kubeconform -strict -summary
+          kubectl kustomize apps/web-frontend/overlays/staging | kubeconform -strict -summary
 
       - name: Build & Validate Prod Overlay
         run: |
-          kubectl kustomize apps/nginx-demo/overlays/prod | kubeconform -strict -summary
+          kubectl kustomize apps/web-frontend/overlays/prod | kubeconform -strict -summary
 
       - name: Validate ArgoCD ApplicationSet Schema
         run: |

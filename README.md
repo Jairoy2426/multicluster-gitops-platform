@@ -1,6 +1,6 @@
 # Multi-Cluster GitOps Delivery Platform (ArgoCD + Kustomize + Kubernetes)
 
-[![GitOps Manifest Validation](https://github.com/Jairoy2426/multicluster-gitops-demo/actions/workflows/validate.yaml/badge.svg)](https://github.com/Jairoy2426/multicluster-gitops-demo/actions/workflows/validate.yaml)
+[![GitOps Manifest Validation](https://github.com/Jairoy2426/multicluster-gitops-platform/actions/workflows/validate.yaml/badge.svg)](https://github.com/Jairoy2426/multicluster-gitops-platform/actions/workflows/validate.yaml)
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-v1.37-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white)
 ![ArgoCD](https://img.shields.io/badge/ArgoCD-GitOps-EF7B4D?style=for-the-badge&logo=argo&logoColor=white)
 ![Kustomize](https://img.shields.io/badge/Kustomize-Multi--Env_Overlays-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white)
@@ -64,7 +64,7 @@ sequenceDiagram
     participant CI as GitHub Actions (CI)
     participant GH as GitHub (main)
     participant Hub as Hub Cluster (ArgoCD)
-    participant Prod as Prod Cluster (demo-prod)
+    participant Prod as Prod Cluster (web-prod)
 
     Dev->>GH: Push Kustomize overlay updates
     GH->>CI: Trigger yamllint + kubeconform
@@ -87,12 +87,12 @@ ArgoCD's ApplicationSet Cluster Generator automatically discovered prod-cluster 
 
 ```text
 NAME                              CLUSTER                  NAMESPACE  PROJECT  STATUS  HEALTH   SYNCPOLICY  REPO                                                        PATH             TARGET
-argocd/prod-cluster-web-frontend  [https://172.18.0.3:6443](https://172.18.0.3:6443)  demo-app   default  Synced  Healthy  Auto-Prune  [https://github.com/Jairoy2426/multicluster-gitops-demo.git](https://github.com/Jairoy2426/multicluster-gitops-demo.git)  apps/nginx-demo  main
+argocd/prod-cluster-web-frontend  [https://172.18.0.3:6443](https://172.18.0.3:6443)  web-prod   default  Synced  Healthy  Auto-Prune  [https://github.com/Jairoy2426/multicluster-gitops-platform.git](https://github.com/Jairoy2426/multicluster-gitops-platform.git)  apps/web-frontend  main
 ```
 
 ### Workload Verification on Spoke Cluster (prod-cluster)
 ```text
-PS> kubectl --context kind-prod-cluster get all -n demo-app
+PS> kubectl --context kind-prod-cluster get all -n web-prod
 NAME                                READY   STATUS    RESTARTS   AGE
 pod/web-frontend-84d69f5f4c-77mwp   1/1     Running   0          10s
 pod/web-frontend-84d69f5f4c-9qx95   1/1     Running   0          10s
@@ -108,10 +108,10 @@ deployment.apps/web-frontend   2/2     2            2           10s
 When web-frontend was manually scaled down to 1 replica directly on prod-cluster, ArgoCD detected the drift and restored the replacement pod within **1 second**:
 
 ```text
-PS> kubectl --context kind-prod-cluster scale deployment web-frontend --replicas=1 -n demo-app
+PS> kubectl --context kind-prod-cluster scale deployment web-frontend --replicas=1 -n web-prod
 deployment.apps/web-frontend scaled
 
-PS> kubectl --context kind-prod-cluster get pods -n demo-app -w
+PS> kubectl --context kind-prod-cluster get pods -n web-prod -w
 NAME                            READY   STATUS    RESTARTS   AGE
 web-frontend-84d69f5f4c-9qx95   1/1     Running   0          43s
 web-frontend-84d69f5f4c-bfjfl   1/1     Running   0          1s
@@ -140,7 +140,7 @@ web-frontend-84d69f5f4c-bfjfl   1/1     Running   0          1s
 │       └── validate.yaml             # CI pipeline: yamllint + kubeconform CRD validation
 ├── README.md                         # Visual architecture, Mermaid diagrams & live execution logs
 ├── apps/
-│   └── nginx-demo/
+│   └── web-frontend/
 │       ├── base/                     # Shared Deployment, Service & Kustomization
 │       └── overlays/
 │           ├── staging/              # Staging patch (1 replica, staging labels)
@@ -169,7 +169,7 @@ web-frontend-84d69f5f4c-bfjfl   1/1     Running   0          1s
    ```
 3. **Verify workload reconciliation on prod-cluster:**
    ```powershell
-   kubectl --context kind-prod-cluster get all -n demo-prod
+   kubectl --context kind-prod-cluster get all -n web-prod
    ```
 4. **Tear down local clusters:**
    ```powershell

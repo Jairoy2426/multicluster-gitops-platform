@@ -21,12 +21,12 @@ spec:
     spec:
       project: default
       source:
-        repoURL: https://github.com/Jairoy2426/multicluster-gitops-demo.git
+        repoURL: https://github.com/Jairoy2426/multicluster-gitops-platform.git
         targetRevision: main
-        path: 'apps/nginx-demo/overlays/{{index .metadata.labels "env"}}'
+        path: 'apps/web-frontend/overlays/{{index .metadata.labels "env"}}'
       destination:
         server: '{{.server}}'
-        namespace: 'demo-{{index .metadata.labels "env"}}'
+        namespace: 'web-{{index .metadata.labels "env"}}'
       syncPolicy:
         automated:
           prune: true
