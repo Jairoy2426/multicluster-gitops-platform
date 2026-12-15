@@ -41,4 +41,6 @@ jobs:
 
       - name: Validate ArgoCD ApplicationSet Schema
         run: |
-          kubeconform -strict -summary -schema-location default -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" argocd/applicationset.yaml
+          kubeconform -strict -summary -schema-location default \
+            -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            argocd/applicationset.yaml
