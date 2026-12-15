@@ -1,42 +1,56 @@
-# Multi-Cluster GitOps Delivery Platform (ArgoCD + Kubernetes)
+# Multi-Cluster GitOps Delivery Platform (ArgoCD + Kustomize + Kubernetes)
 
+[![GitOps Manifest Validation](https://github.com/Jairoy2426/multicluster-gitops-demo/actions/workflows/validate.yaml/badge.svg)](https://github.com/Jairoy2426/multicluster-gitops-demo/actions/workflows/validate.yaml)
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-v1.37-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white)
 ![ArgoCD](https://img.shields.io/badge/ArgoCD-GitOps-EF7B4D?style=for-the-badge&logo=argo&logoColor=white)
+![Kustomize](https://img.shields.io/badge/Kustomize-Multi--Env_Overlays-326CE5?style=for-the-badge&logo=kubernetes&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Kind_Clusters-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![PowerShell](https://img.shields.io/badge/Automation-PowerShell-5391FE?style=for-the-badge&logo=powershell&logoColor=white)
 
-A deterministic **Hub-and-Spoke GitOps delivery platform** built with **Kubernetes (Kind)** and **ArgoCD**. Instead of imperative push-based CI scripts with broad cluster credentials, this repository acts as the single source of truth - dynamically discovering target clusters by label, enforcing desired state, and automatically remediating configuration drift.
+A deterministic **Hub-and-Spoke GitOps delivery platform** built with **Kubernetes (Kind)**, **ArgoCD**, and **Kustomize**, guarded by a **GitHub Actions CI schema validation pipeline** (yamllint + kubeconform). Instead of imperative push-based CI scripts with broad cluster credentials, this repository acts as the single source of truth - dynamically discovering target clusters by label, rendering environment-specific overlays (staging vs. prod), and automatically remediating configuration drift.
 
 ---
 
-## 1. System Topology (Hub-and-Spoke Architecture)
+## 1. End-to-End CI/GitOps Topology
 
 ```mermaid
 flowchart LR
-    Git[("GitHub Repository<br/>(main branch)")] -->|Polls & Reconciles| ArgoCD
+    Dev["Platform Engineer"] -->|git push| CI
+
+    subgraph CI["Shift-Left CI (GitHub Actions)"]
+        Lint["yamllint"] --> Schema["kubeconform<br/>(K8s & ArgoCD CRDs)"]
+    end
+
+    CI -->|Validated main branch| Git[("GitHub Repository<br/>(base + overlays)")]
+    Git -->|Polls & Reconciles| ArgoCD
 
     subgraph HubCluster["Hub Cluster (kind-hub-cluster)"]
         ArgoCD["ArgoCD Control Plane"]
-        AppSet["ApplicationSet<br/>(Selector: env=production)"]
-        Secret[("Declarative Cluster Secret<br/>(prod-cluster-secret)")]
+        AppSet["ApplicationSet<br/>(env in: staging, prod)"]
+        Secret[("Declarative Cluster Secrets")]
         AppSet --> ArgoCD
         Secret --> ArgoCD
     end
 
-    subgraph ProdCluster["Prod Workload Cluster (kind-prod-cluster)"]
-        SA["ServiceAccount:<br/>argocd-manager"]
-        Deploy["Deployment:<br/>web-frontend (2 Replicas)"]
-        Svc["Service:<br/>web-frontend (ClusterIP :80)"]
-        Deploy --> Svc
+    subgraph ProdCluster["Prod Cluster (env=prod)"]
+        DeployProd["web-frontend<br/>(3 Replicas, 250m CPU)"]
+        SvcProd["Service (ClusterIP :80)"]
+        DeployProd --> SvcProd
     end
 
-    ArgoCD ==>|"HTTPS :6443<br/>(Docker Bridge Network)"| SA
-    SA -.->|Reconciles State| Deploy
+    subgraph StagingCluster["Staging Cluster (env=staging)"]
+        DeployStg["web-frontend<br/>(1 Replica, 100m CPU)"]
+        SvcStg["Service (ClusterIP :80)"]
+        DeployStg --> SvcStg
+    end
 
+    ArgoCD ==>|"HTTPS :6443<br/>overlays/prod"| DeployProd
+    ArgoCD ==>|"HTTPS :6443<br/>overlays/staging"| DeployStg
+
+    style CI fill:#161b22,stroke:#a371f7,stroke-width:2px,color:#c9d1d9
     style HubCluster fill:#0d1117,stroke:#58a6ff,stroke-width:2px,color:#c9d1d9
     style ProdCluster fill:#0d1117,stroke:#3fb950,stroke-width:2px,color:#c9d1d9
+    style StagingCluster fill:#0d1117,stroke:#d29922,stroke-width:2px,color:#c9d1d9
     style ArgoCD fill:#1f6feb,stroke:#58a6ff,color:#ffffff
-    style Deploy fill:#238636,stroke:#3fb950,color:#ffffff
 ```
 
 ---
@@ -47,18 +61,21 @@ flowchart LR
 sequenceDiagram
     autonumber
     actor Dev as Platform Engineer
+    participant CI as GitHub Actions (CI)
     participant GH as GitHub (main)
     participant Hub as Hub Cluster (ArgoCD)
-    participant Prod as Prod Cluster (demo-app)
+    participant Prod as Prod Cluster (demo-prod)
 
-    Dev->>GH: Push manifest updates
+    Dev->>GH: Push Kustomize overlay updates
+    GH->>CI: Trigger yamllint + kubeconform
+    CI-->>GH: Status: Passing (Valid Schemas)
     Hub->>GH: Detect commit revision diff
-    Hub->>Prod: Sync Deployment & Service
+    Hub->>Prod: Sync rendered Kustomize manifests
     Prod-->>Hub: Status: Synced & Healthy
 
     Note over Prod: Out-of-band drift simulated<br/>(kubectl scale --replicas=1)
     Hub->>Prod: Detect state deviation
-    Hub->>Prod: Self-Heal: Restore replicas=2
+    Hub->>Prod: Self-Heal: Restore desired replicas
 ```
 
 ---
@@ -66,7 +83,7 @@ sequenceDiagram
 ## 3. Live Execution Proof (Captured from Cluster Run)
 
 ### Multi-Cluster Application Sync (rgocd app list)
-ArgoCD's ApplicationSet Cluster Generator automatically discovered prod-cluster ([https://172.18.0.3:6443](https://172.18.0.3:6443)) via its env=production label and reconciled the workload:
+ArgoCD's ApplicationSet Cluster Generator automatically discovered prod-cluster ([https://172.18.0.3:6443](https://172.18.0.3:6443)) via its cluster label and reconciled the workload:
 
 ```text
 NAME                              CLUSTER                  NAMESPACE  PROJECT  STATUS  HEALTH   SYNCPOLICY  REPO                                                        PATH             TARGET
@@ -88,7 +105,7 @@ deployment.apps/web-frontend   2/2     2            2           10s
 ```
 
 ### Automated Drift Remediation (selfHeal: true)
-When web-frontend was manually scaled down to 1 replica directly on prod-cluster, ArgoCD detected the drift and restored the second pod within **1 second**:
+When web-frontend was manually scaled down to 1 replica directly on prod-cluster, ArgoCD detected the drift and restored the replacement pod within **1 second**:
 
 ```text
 PS> kubectl --context kind-prod-cluster scale deployment web-frontend --replicas=1 -n demo-app
@@ -106,29 +123,36 @@ web-frontend-84d69f5f4c-bfjfl   1/1     Running   0          1s
 
 | Component | Design Choice | Production Benefit |
 | :--- | :--- | :--- |
+| **Shift-Left CI Gate** | yamllint + kubeconform in GitHub Actions | Blocks malformed YAML or invalid Kubernetes/ArgoCD CRD schemas before merge |
+| **DRY Multi-Env Config** | Kustomize ase/ + overlays/staging & prod | Eliminates manifest duplication while scaling replicas and CPU/RAM per environment |
 | **Control Plane Isolation** | Dedicated hub-cluster for ArgoCD | Separates deployment orchestration from workload blast radius |
-| **Cluster Onboarding** | Declarative Kubernetes Secret (env=production) | Eliminates imperative CLI state and enables label-based auto-discovery |
+| **Cluster Onboarding** | Declarative Kubernetes Secret with env labels | Enables label-based auto-discovery without imperative CLI coupling |
 | **Network Routing** | Direct Docker Bridge IP (172.18.0.3:6443) | Solves WSL2/Docker Desktop host-to-container subnet isolation |
-| **Drift Guardrails** | selfHeal: true + prune: true | Prevents configuration drift and cleans up orphaned resources automatically |
+| **Drift Guardrails** | selfHeal: true + prune: true | Reverts out-of-band manual changes and removes orphaned resources automatically |
 
 ---
 
 ## 5. Repository Structure
 
 ```text
-├── README.md                     # Visual architecture, Mermaid diagrams & live execution logs
+├── .github/
+│   └── workflows/
+│       └── validate.yaml             # CI pipeline: yamllint + kubeconform CRD validation
+├── README.md                         # Visual architecture, Mermaid diagrams & live execution logs
 ├── apps/
 │   └── nginx-demo/
-│       ├── deployment.yaml       # Stateless NGINX workload with CPU/Memory bounds
-│       └── service.yaml          # Internal ClusterIP service
+│       ├── base/                     # Shared Deployment, Service & Kustomization
+│       └── overlays/
+│           ├── staging/              # Staging patch (1 replica, staging labels)
+│           └── prod/                 # Production patch (3 replicas, 250m CPU / 256Mi RAM)
 ├── argocd/
-│   └── applicationset.yaml       # Multi-cluster ApplicationSet (env=production)
+│   └── applicationset.yaml           # Multi-cluster ApplicationSet routing staging & prod overlays
 ├── scripts/
-│   ├── bootstrap-clusters.ps1    # End-to-end cluster & ArgoCD setup automation
-│   └── cleanup.ps1               # Local cluster teardown script
+│   ├── bootstrap-clusters.ps1        # End-to-end cluster & ArgoCD setup automation
+│   └── cleanup.ps1                   # Local cluster teardown script
 └── docs/
-    ├── ARCHITECTURE.md           # Control plane vs. workload plane design decisions
-    └── TROUBLESHOOTING.md        # Engineering notes on Docker WSL2 bridge networking
+    ├── ARCHITECTURE.md               # Control plane vs. workload plane design decisions
+    └── TROUBLESHOOTING.md            # Engineering notes on Docker WSL2 bridge networking
 ```
 
 ---
@@ -145,7 +169,7 @@ web-frontend-84d69f5f4c-bfjfl   1/1     Running   0          1s
    ```
 3. **Verify workload reconciliation on prod-cluster:**
    ```powershell
-   kubectl --context kind-prod-cluster get all -n demo-app
+   kubectl --context kind-prod-cluster get all -n demo-prod
    ```
 4. **Tear down local clusters:**
    ```powershell
