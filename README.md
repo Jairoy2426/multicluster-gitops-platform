@@ -83,7 +83,7 @@ sequenceDiagram
 
 ## 3. Live Execution Proof (Captured from Cluster Run)
 
-### Multi-Cluster Application Sync (rgocd app list)
+### Multi-Cluster Application Sync (argocd app list)
 ArgoCD's ApplicationSet Cluster Generator automatically discovered prod-cluster ([https://172.18.0.3:6443](https://172.18.0.3:6443)) via its cluster label and reconciled the workload:
 
 ```text
